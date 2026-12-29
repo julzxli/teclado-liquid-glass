@@ -33,7 +33,7 @@ class KeyboardService : InputMethodService(), LifecycleOwner, SavedStateRegistry
 
     private var ui by mutableStateOf(KeyboardState())
     private var settings by mutableStateOf(Settings())
-    private var session by mutableStateOf(0)
+    private var shownCount by mutableStateOf(0)
     private val controller = InputController({ currentInputConnection }, { currentInputEditorInfo })
 
     private lateinit var pool: SoundPool
@@ -66,9 +66,7 @@ class KeyboardService : InputMethodService(), LifecycleOwner, SavedStateRegistry
             it.setViewTreeSavedStateRegistryOwner(this)
         }
         view.setContent {
-            androidx.compose.runtime.key(session) {
-                KeyboardView(ui, settings, ::onKey, Core::accents, ::onAccent)
-            }
+            KeyboardView(ui, settings, ::onKey, Core::accents, ::onAccent, shownCount)
         }
         return view
     }
@@ -84,7 +82,11 @@ class KeyboardService : InputMethodService(), LifecycleOwner, SavedStateRegistry
             password = controller.isPassword(), hasMic = voiceInputId() != null,
         )
         updateCaps()
-        if (!restarting) session++
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        shownCount++
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {

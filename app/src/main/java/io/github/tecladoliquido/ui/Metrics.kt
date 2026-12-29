@@ -53,12 +53,17 @@ fun labelFor(c: Int, shift: Shift, s: Settings): String {
 
 data class Press(val key: KeyRect, val options: String = "", val selected: Int = 0, val upper: Boolean = false)
 
-fun textScale(sx: Float, sy: Float): Float = sx
-fun longPressOptions(password: Boolean, found: String): String = found
-fun dropOptions(presses: MutableMap<Long, Press>) {}
+/** Labels shrink with whichever axis is tighter, so they fit inside capped landscape keys. */
+fun textScale(sx: Float, sy: Float): Float = min(sx, sy)
+/** No hidden accent substitution in password fields. */
+fun longPressOptions(password: Boolean, found: String): String = if (password) "" else found
+/** A new finger cancels pending accents: the held letter is no longer the one before the cursor. */
+fun dropOptions(presses: MutableMap<Long, Press>) {
+    for (id in presses.keys.toList()) presses[id] = presses.getValue(id).copy(options = "")
+}
 
 fun showBubble(s: Settings, password: Boolean, code: Int, hasOptions: Boolean = false): Boolean =
-    s.bubble && !password && code > 0
+    (s.bubble || hasOptions) && !password && code > 0
 
 /** Keys fire on touch down, so overlapping fingers keep their order. Gaps go to the nearest key. */
 class Touches(private val keys: () -> List<KeyRect>, private val onKey: (Int) -> Unit) {

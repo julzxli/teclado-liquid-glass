@@ -73,7 +73,10 @@ class InputController(private val ic: () -> InputConnection?, private val info: 
 
     fun autoCapAllowed(): Boolean {
         if (isPassword()) return false
-        if (typeClass != InputType.TYPE_CLASS_TEXT && type != 0) return false
+        if (typeClass != InputType.TYPE_CLASS_TEXT) return false
+        val caps = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+            InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        if (type and caps == 0) return false
         return variation != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS &&
             variation != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS &&
             variation != InputType.TYPE_TEXT_VARIATION_URI

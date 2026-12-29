@@ -61,6 +61,7 @@ fun KeyboardView(
     onKey: (Int) -> Unit,
     accentsFor: (Int) -> String = { "" },
     onAccent: (String) -> Unit = {},
+    shownCount: Int = 0,
 ) {
     val dark = when (settings.mode) {
         Mode.DARK -> true
@@ -68,7 +69,7 @@ fun KeyboardView(
         Mode.AUTO -> isSystemInDarkTheme()
     }
     val colors = palette(settings, dark)
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val presses = remember { mutableStateMapOf<Long, Press>() }
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(state)
@@ -78,7 +79,10 @@ fun KeyboardView(
     val options by rememberUpdatedState(accentsFor)
 
     val enter = remember { Animatable(1f) }
-    LaunchedEffect(Unit) { enter.animateTo(0f) }
+    LaunchedEffect(shownCount) {
+        enter.snapTo(1f)
+        enter.animateTo(0f)
+    }
 
     GlassPanel(settings, dark, Modifier.fillMaxWidth().graphicsLayer { translationY = size.height * enter.value }) {
         BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -87,6 +91,7 @@ fun KeyboardView(
             // Never cover more than half the screen (landscape).
             val maxHeight = LocalConfiguration.current.screenHeightDp * density.density * 0.5f
             val (sx, sy) = Metrics.scales(width, settings, maxHeight)
+            val ts = textScale(sx, sy)
             val keys = Metrics.keys(width, state.layer, settings, state.rows, maxHeight)
                 .filter { it.code != Codes.MIC || state.hasMic }
             val latest by rememberUpdatedState(keys)
@@ -109,6 +114,8 @@ fun KeyboardView(
                                 val pos = change.position
                                 if (change.changedToDown()) {
                                     val upper = current.shift != Shift.OFF
+                                    jobs.filterKeys { presses[it]?.key?.code != Codes.BACKSPACE }.values.forEach { it.cancel() }
+                                    dropOptions(presses)
                                     val hit = touches.down(id, pos.x, pos.y) ?: continue
                                     presses[id] = Press(hit, upper = upper)
                                     jobs[id] = scope.launch {
@@ -117,7 +124,7 @@ fun KeyboardView(
                                             while (true) { key(Codes.BACKSPACE); delay(60) }
                                         } else if (hit.code > 0) {
                                             delay(cfg.longPressMs.toLong())
-                                            val found = options(hit.code)
+                                            val found = longPressOptions(current.password, options(hit.code))
                                             if (found.isNotEmpty()) presses[id] = Press(hit, found, 0, upper)
                                         }
                                     }
@@ -148,8 +155,8 @@ fun KeyboardView(
                 val pressed = presses.values.map { it.key.code }.toSet()
                 for (k in keys) {
                     val c = Offset(k.x + k.w / 2, k.y + k.h / 2)
-                    if (k.code == Codes.EMOJI) { icon("emoji", c, sx, colors.icon); continue }
-                    if (k.code == Codes.MIC) { icon("mic", c, sx, colors.icon); continue }
+                    if (k.code == Codes.EMOJI) { icon("emoji", c, ts, colors.icon); continue }
+                    if (k.code == Codes.MIC) { icon("mic", c, ts, colors.icon); continue }
                     val down = k.code in pressed
                     drawRoundRect(colors.shadow, Offset(k.x, k.y + 2 * sy), Size(k.w, k.h), radius)
                     val shifted = k.code == Codes.SHIFT && state.shift != Shift.OFF
@@ -162,23 +169,23 @@ fun KeyboardView(
                     drawRoundRect(face, Offset(k.x, k.y), Size(k.w, k.h), radius)
                     when (k.code) {
                         Codes.SHIFT -> {
-                            icon("shift", c, sx, colors.text, state.shift != Shift.OFF)
+                            icon("shift", c, ts, colors.text, state.shift != Shift.OFF)
                             if (state.shift == Shift.LOCK) {
-                                drawRect(colors.text, Offset(c.x - 16 * sx, c.y + 22 * sx), Size(32 * sx, 4 * sx))
+                                drawRect(colors.text, Offset(c.x - 16 * ts, c.y + 22 * ts), Size(32 * ts, 4 * ts))
                             }
                         }
-                        Codes.BACKSPACE -> icon("delete", c, sx, colors.text)
-                        Codes.SPACE -> label(measurer, "espacio", c, 29 * sx, colors)
-                        Codes.ENTER -> label(measurer, state.enterLabel, c, 29 * sx, colors)
-                        Codes.NUMBERS -> label(measurer, "123", c, 29 * sx, colors)
-                        Codes.LETTERS -> label(measurer, "ABC", c, 29 * sx, colors)
-                        Codes.SYMBOLS -> label(measurer, "#+=", c, 29 * sx, colors)
-                        else -> label(measurer, labelFor(k.code, state.shift, settings), c, 40 * sx, colors)
+                        Codes.BACKSPACE -> icon("delete", c, ts, colors.text)
+                        Codes.SPACE -> label(measurer, "espacio", c, 29 * ts, colors)
+                        Codes.ENTER -> label(measurer, state.enterLabel, c, 29 * ts, colors)
+                        Codes.NUMBERS -> label(measurer, "123", c, 29 * ts, colors)
+                        Codes.LETTERS -> label(measurer, "ABC", c, 29 * ts, colors)
+                        Codes.SYMBOLS -> label(measurer, "#+=", c, 29 * ts, colors)
+                        else -> label(measurer, labelFor(k.code, state.shift, settings), c, 40 * ts, colors)
                     }
                 }
                 for (p in presses.values) {
                     val k = p.key
-                    if (glassBubble || !showBubble(settings, state.password, k.code)) continue
+                    if (glassBubble || !showBubble(settings, state.password, k.code, p.options.isNotEmpty())) continue
                     val texts = if (p.options.isEmpty()) listOf(labelFor(k.code, if (p.upper) Shift.ONCE else Shift.OFF, settings))
                     else p.options.map { if (p.upper) it.uppercase() else it.toString() }
                     val w = if (p.options.isEmpty()) k.w * 1.35f else k.w * texts.size
@@ -193,15 +200,15 @@ fun KeyboardView(
                         if (p.options.isNotEmpty() && i == p.selected) {
                             drawRoundRect(colors.icon.copy(alpha = 0.25f), Offset(left + i * cell, top), Size(cell, k.h), radius)
                         }
-                        label(measurer, t, Offset(left + cell * (i + 0.5f), top + k.h / 2), 48 * sx, colors)
+                        label(measurer, t, Offset(left + cell * (i + 0.5f), top + k.h / 2), 48 * ts, colors)
                     }
                 }
             }
             if (glassBubble) {
                 val backdrop = rememberCombinedBackdrop(wallpaper!!, keysLayer)
                 for (p in presses.values) {
-                    if (showBubble(settings, state.password, p.key.code)) {
-                        GlassBubble(backdrop, p, width, settings, dark, colors, sx)
+                    if (showBubble(settings, state.password, p.key.code, p.options.isNotEmpty())) {
+                        GlassBubble(backdrop, p, width, settings, dark, colors, ts)
                     }
                 }
             }
