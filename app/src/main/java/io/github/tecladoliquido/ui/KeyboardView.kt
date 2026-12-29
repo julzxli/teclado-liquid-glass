@@ -51,8 +51,6 @@ data class KeyboardState(
     val hasMic: Boolean = true,
 )
 
-private data class Press(val key: KeyRect, val options: String = "", val selected: Int = 0, val upper: Boolean = false)
-
 /**
  * onKey fires on touch down. onAccent replaces the letter just typed with the chosen accent.
  */

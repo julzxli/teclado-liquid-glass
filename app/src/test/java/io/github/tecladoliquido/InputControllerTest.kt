@@ -39,6 +39,12 @@ class InputControllerTest {
         c.apply(Action.Enter)
         assertEquals(EditorInfo.IME_ACTION_SEARCH, conn.performed); assertEquals("buscar", c.enterLabel())
     }
+    @Test fun mayuscula_automatica_solo_si_el_campo_la_pide() {
+        info.inputType = 0; assertFalse(c.autoCapAllowed())
+        info.inputType = InputType.TYPE_CLASS_TEXT; assertFalse(c.autoCapAllowed())
+        info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        assertTrue(c.autoCapAllowed())
+    }
     @Test fun contrasena_detectada() {
         info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         assertTrue(c.isPassword()); assertFalse(c.autoCapAllowed())

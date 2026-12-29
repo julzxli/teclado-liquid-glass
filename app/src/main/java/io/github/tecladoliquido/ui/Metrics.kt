@@ -51,7 +51,14 @@ fun labelFor(c: Int, shift: Shift, s: Settings): String {
     return if (upper) text.uppercase() else text
 }
 
-fun showBubble(s: Settings, password: Boolean, code: Int): Boolean = s.bubble && !password && code > 0
+data class Press(val key: KeyRect, val options: String = "", val selected: Int = 0, val upper: Boolean = false)
+
+fun textScale(sx: Float, sy: Float): Float = sx
+fun longPressOptions(password: Boolean, found: String): String = found
+fun dropOptions(presses: MutableMap<Long, Press>) {}
+
+fun showBubble(s: Settings, password: Boolean, code: Int, hasOptions: Boolean = false): Boolean =
+    s.bubble && !password && code > 0
 
 /** Keys fire on touch down, so overlapping fingers keep their order. Gaps go to the nearest key. */
 class Touches(private val keys: () -> List<KeyRect>, private val onKey: (Int) -> Unit) {

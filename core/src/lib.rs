@@ -123,6 +123,15 @@ mod tests {
     }
 
     #[test]
+    fn doble_toque_bloquea_con_mayuscula_automatica() {
+        let mut s = State::default();
+        s.auto_cap("");
+        s.press(Key::Shift, 1000);
+        s.press(Key::Shift, 1150);
+        assert_eq!(s.shift, Shift::Lock);
+    }
+
+    #[test]
     fn mayuscula_tras_punto() {
         let mut s = State::default();
         s.auto_cap("Hola. ");
