@@ -1,0 +1,7 @@
+.superpowers/
+target/
+build/
+.gradle/
+local.properties
+*.apk
+app/src/main/jniLibs/
