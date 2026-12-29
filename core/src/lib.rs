@@ -39,9 +39,10 @@ impl State {
             Key::Shift => {
                 let double = self.last_shift_ms.is_some_and(|t| now_ms.saturating_sub(t) < DOUBLE_TAP_MS);
                 self.shift = match self.shift {
+                    Shift::Lock => Shift::Off,
+                    _ if double => Shift::Lock,
                     Shift::Off => Shift::Once,
-                    Shift::Once if double => Shift::Lock,
-                    _ => Shift::Off,
+                    Shift::Once => Shift::Off,
                 };
                 self.last_shift_ms = Some(now_ms);
             }
