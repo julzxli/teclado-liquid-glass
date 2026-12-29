@@ -23,6 +23,19 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import android.os.Build
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
 import io.github.tecladoliquido.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -79,9 +92,15 @@ fun KeyboardView(
             val keys = Metrics.keys(width, state.layer, settings, state.rows, maxHeight)
                 .filter { it.code != Codes.MIC || state.hasMic }
             val latest by rememberUpdatedState(keys)
+            // Real glass bubble: refracts the wallpaper plus the keys under it.
+            val wallpaper = LocalGlassBackdrop.current
+            val keysLayer = rememberLayerBackdrop()
+            val glassBubble = wallpaper != null && glassLevel(Build.VERSION.SDK_INT) != GlassLevel.FLAT
 
             Canvas(
-                Modifier.fillMaxWidth().height(with(density) { (Metrics.HEIGHT * sy).toDp() }).pointerInput(Unit) {
+                Modifier.fillMaxWidth().height(with(density) { (Metrics.HEIGHT * sy).toDp() })
+                    .then(if (glassBubble) Modifier.layerBackdrop(keysLayer) else Modifier)
+                    .pointerInput(Unit) {
                     val jobs = mutableMapOf<Long, Job>()
                     val touches = Touches({ latest }) { key(it) }
                     awaitEachGesture {
@@ -161,7 +180,7 @@ fun KeyboardView(
                 }
                 for (p in presses.values) {
                     val k = p.key
-                    if (!showBubble(settings, state.password, k.code)) continue
+                    if (glassBubble || !showBubble(settings, state.password, k.code)) continue
                     val texts = if (p.options.isEmpty()) listOf(labelFor(k.code, if (p.upper) Shift.ONCE else Shift.OFF, settings))
                     else p.options.map { if (p.upper) it.uppercase() else it.toString() }
                     val w = if (p.options.isEmpty()) k.w * 1.35f else k.w * texts.size
@@ -180,6 +199,54 @@ fun KeyboardView(
                     }
                 }
             }
+            if (glassBubble) {
+                val backdrop = rememberCombinedBackdrop(wallpaper!!, keysLayer)
+                for (p in presses.values) {
+                    if (showBubble(settings, state.password, p.key.code)) {
+                        GlassBubble(backdrop, p, width, settings, dark, colors, sx)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassBubble(
+    backdrop: Backdrop, p: Press, width: Float, settings: Settings, dark: Boolean, colors: Palette, sx: Float,
+) {
+    val k = p.key
+    val texts = if (p.options.isEmpty()) listOf(labelFor(k.code, if (p.upper) Shift.ONCE else Shift.OFF, settings))
+    else p.options.map { if (p.upper) it.uppercase() else it.toString() }
+    val w = if (p.options.isEmpty()) k.w * 1.35f else k.w * texts.size
+    val left = if (p.options.isEmpty()) (k.x + k.w / 2 - w / 2).coerceIn(0f, width - w) else optionsLeft(p, width)
+    val top = (k.y - k.h * 1.1f).coerceAtLeast(0f)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val tint = if (dark) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f)
+    else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f)
+    Canvas(
+        Modifier.offset { IntOffset(left.toInt(), top.toInt()) }
+            .size(with(density) { w.toDp() }, with(density) { k.h.toDp() })
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { RoundedCornerShape(14.dp) },
+                effects = {
+                    blur(2.dp.toPx())
+                    if (glassLevel(Build.VERSION.SDK_INT) == GlassLevel.FULL) {
+                        lens(10.dp.toPx(), settings.refraction.dp.toPx())
+                    }
+                },
+                highlight = { Highlight.Default.copy(alpha = settings.shine) },
+                onDrawSurface = { drawRect(tint) },
+            ),
+    ) {
+        texts.forEachIndexed { i, t ->
+            val cell = size.width / texts.size
+            if (p.options.isNotEmpty() && i == p.selected) {
+                drawRect(colors.icon.copy(alpha = 0.25f), Offset(i * cell, 0f), Size(cell, size.height))
+            }
+            label(measurer, t, Offset(cell * (i + 0.5f), size.height / 2), 48 * sx, colors)
         }
     }
 }
