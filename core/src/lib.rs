@@ -1,3 +1,4 @@
+mod jni;
 mod layout;
 pub use layout::{accents, rows};
 
@@ -64,6 +65,30 @@ impl State {
         let starts = before.is_empty() || [". ", "? ", "! ", "\n"].iter().any(|end| before.ends_with(end));
         self.shift = if starts { Shift::Once } else { Shift::Off };
     }
+}
+
+pub fn key_from_code(code: i32) -> Option<Key> {
+    Some(match code {
+        -1 => Key::Shift,
+        -2 => Key::Backspace,
+        -3 => Key::Space,
+        -4 => Key::Enter,
+        -5 => Key::ToNumbers,
+        -6 => Key::ToSymbols,
+        -7 => Key::ToLetters,
+        c => Key::Char(char::from_u32(u32::try_from(c).ok()?)?),
+    })
+}
+
+/// "<action>|<layer>|<shift>|<text>"; the text goes last because it may contain '|'.
+pub fn encode(action: &Action, s: &State) -> String {
+    let (kind, text) = match action {
+        Action::Insert(t) => ('I', t.as_str()),
+        Action::Delete => ('D', ""),
+        Action::Enter => ('E', ""),
+        Action::None => ('N', ""),
+    };
+    format!("{kind}|{}|{}|{text}", s.layer as u8, s.shift as u8)
 }
 
 #[cfg(test)]

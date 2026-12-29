@@ -29,3 +29,10 @@ class MetricsTest {
         assertEquals(listOf('a'.code, 'l'.code), out)
     }
 }
+class LandscapeTest {
+    @org.junit.Test fun apaisado_no_tapa_la_pantalla() {
+        val rows = listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm")
+        val keys = io.github.tecladoliquido.ui.Metrics.keys(2400f, Layer.LETTERS, Settings(), rows, 540f)
+        org.junit.Assert.assertTrue(keys.all { it.y + it.h <= 540.1f })
+    }
+}
