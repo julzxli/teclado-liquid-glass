@@ -21,6 +21,10 @@ jobs:
         with: { gradle-version: '9.9.4' }
       - run: gradle testDebugUnitTest --stacktrace
       - run: gradle assembleRelease
+      - name: Comprobar permisos del APK
+        run: |
+          "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/aapt2" dump permissions app/build/outputs/apk/release/app-release.apk | tee permisos.txt
+          if grep -q android.permission.INTERNET permisos.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: apk
