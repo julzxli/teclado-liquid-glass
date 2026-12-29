@@ -1,0 +1,4 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="io.github.tecladoliquido.settings.SettingsActivity">
+    <subtype android:imeSubtypeLocale="es_ES" android:imeSubtypeMode="keyboard" android:label="Español" />
+</input-method>
