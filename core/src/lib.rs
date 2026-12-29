@@ -13,15 +13,57 @@ pub enum Key { Char(char), Shift, Backspace, Space, Enter, ToNumbers, ToSymbols,
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action { Insert(String), Delete, Enter, None }
 
+const DOUBLE_TAP_MS: u64 = 300;
+
 #[derive(Debug, Default)]
 pub struct State {
     pub layer: Layer,
     pub shift: Shift,
+    last_shift_ms: Option<u64>,
 }
 
 impl State {
-    pub fn press(&mut self, _key: Key, _now_ms: u64) -> Action { Action::None }
-    pub fn auto_cap(&mut self, _before: &str) {}
+    pub fn press(&mut self, key: Key, now_ms: u64) -> Action {
+        if key != Key::Shift {
+            self.last_shift_ms = None;
+        }
+        match key {
+            Key::Char(c) => {
+                let text = if self.shift == Shift::Off { c.to_string() } else { c.to_uppercase().collect() };
+                if self.shift == Shift::Once {
+                    self.shift = Shift::Off;
+                }
+                return Action::Insert(text);
+            }
+            Key::Shift => {
+                let double = self.last_shift_ms.is_some_and(|t| now_ms.saturating_sub(t) < DOUBLE_TAP_MS);
+                self.shift = match self.shift {
+                    Shift::Off => Shift::Once,
+                    Shift::Once if double => Shift::Lock,
+                    _ => Shift::Off,
+                };
+                self.last_shift_ms = Some(now_ms);
+            }
+            Key::Space => {
+                self.layer = Layer::Letters;
+                return Action::Insert(" ".into());
+            }
+            Key::Backspace => return Action::Delete,
+            Key::Enter => return Action::Enter,
+            Key::ToNumbers => self.layer = Layer::Numbers,
+            Key::ToSymbols => self.layer = Layer::Symbols,
+            Key::ToLetters => self.layer = Layer::Letters,
+        }
+        Action::None
+    }
+
+    pub fn auto_cap(&mut self, before: &str) {
+        if self.shift == Shift::Lock {
+            return;
+        }
+        let starts = before.is_empty() || [". ", "? ", "! ", "\n"].iter().any(|end| before.ends_with(end));
+        self.shift = if starts { Shift::Once } else { Shift::Off };
+    }
 }
 
 #[cfg(test)]
